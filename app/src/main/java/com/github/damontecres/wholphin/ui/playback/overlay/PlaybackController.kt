@@ -107,6 +107,18 @@ fun PlaybackController(
             playMethod = playMethod,
         )
         when (nextState) {
+            OverlayViewState.IN_SCENE -> {
+                Text(
+                    text = stringResource(R.string.in_scene),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier =
+                        Modifier
+                            .onFocusChanged {
+                                if (it.isFocused) onChangeState.invoke(nextState)
+                            }.focusable(),
+                )
+            }
+
             OverlayViewState.CHAPTERS -> {
                 Text(
                     text = stringResource(R.string.chapters),

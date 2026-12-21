@@ -51,6 +51,7 @@ import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.Chapter
 import com.github.damontecres.wholphin.data.model.PlaylistItem
+import com.github.damontecres.wholphin.data.model.XRayTimeline
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.components.TimeDisplay
@@ -90,6 +91,7 @@ fun PlaybackOverlay(
     analyticsState: AnalyticsState,
     queue: List<PlaylistItem>,
     modifier: Modifier = Modifier,
+    xray: XRayTimeline? = null,
     trickplayInfo: TrickplayInfoDto? = null,
     trickplayUrlFor: (Int) -> String? = { null },
     onClickPlaylist: (BaseItem) -> Unit = {},
@@ -177,8 +179,10 @@ fun PlaybackOverlay(
                         }
                     }
                     val nextState =
-                        remember(chapters, nextEnabled) {
-                            if (chapters.isNotEmpty()) {
+                        remember(xray, chapters, nextEnabled) {
+                            if (xray != null) {
+                                OverlayViewState.IN_SCENE
+                            } else if (chapters.isNotEmpty()) {
                                 OverlayViewState.CHAPTERS
                             } else if (nextEnabled) {
                                 OverlayViewState.QUEUE
@@ -217,6 +221,29 @@ fun PlaybackOverlay(
                     )
                 }
 
+                OverlayViewState.IN_SCENE -> {
+                    if (xray != null) {
+                        InSceneRowOverlay(
+                            player = player,
+                            xray = xray,
+                            controllerViewState = controllerViewState,
+                            nextState =
+                                if (chapters.isNotEmpty()) {
+                                    OverlayViewState.CHAPTERS
+                                } else if (nextEnabled) {
+                                    OverlayViewState.QUEUE
+                                } else {
+                                    null
+                                },
+                            onChangeState = onChangeState,
+                            modifier =
+                                Modifier
+                                    .padding(horizontal = 8.dp)
+                                    .fillMaxWidth(),
+                        )
+                    }
+                }
+
                 OverlayViewState.CHAPTERS -> {
                     if (chapters.isNotEmpty()) {
                         ChapterRowOverlay(
@@ -224,6 +251,7 @@ fun PlaybackOverlay(
                             controllerViewState = controllerViewState,
                             chapters = chapters,
                             hasNext = nextEnabled,
+                            previousState = if (xray != null) OverlayViewState.IN_SCENE else OverlayViewState.CONTROLLER,
                             onChangeState = onChangeState,
                             modifier =
                                 Modifier
@@ -239,9 +267,11 @@ fun PlaybackOverlay(
                             queue = queue,
                             controllerViewState = controllerViewState,
                             nextState =
-                                remember(chapters) {
+                                remember(xray, chapters) {
                                     if (chapters.isNotEmpty()) {
                                         OverlayViewState.CHAPTERS
+                                    } else if (xray != null) {
+                                        OverlayViewState.IN_SCENE
                                     } else {
                                         OverlayViewState.CONTROLLER
                                     }
@@ -372,6 +402,7 @@ fun PlaybackOverlay(
 enum class OverlayViewState {
     HIDDEN,
     CONTROLLER,
+    IN_SCENE,
     CHAPTERS,
     QUEUE,
 }

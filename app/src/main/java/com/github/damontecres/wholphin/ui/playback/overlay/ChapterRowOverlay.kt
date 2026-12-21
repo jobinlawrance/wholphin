@@ -46,6 +46,7 @@ fun ChapterRowOverlay(
     hasNext: Boolean,
     onChangeState: (OverlayViewState) -> Unit,
     modifier: Modifier = Modifier,
+    previousState: OverlayViewState = OverlayViewState.CONTROLLER,
 ) {
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val chapterInteractionSources =
@@ -84,7 +85,7 @@ fun ChapterRowOverlay(
         modifier = modifier,
     ) {
         HiddenFocusBox(hiddenFocusRequester) {
-            onChangeState.invoke(OverlayViewState.CONTROLLER)
+            onChangeState.invoke(previousState)
         }
         Text(
             text = stringResource(R.string.chapters),

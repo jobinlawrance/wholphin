@@ -1058,4 +1058,6 @@
     </plurals>
     <string name="direct_play">Direct</string>
     <string name="direct_stream">Direct Stream</string>
+    <string name="in_scene">In Scene</string>
+    <string name="no_one_in_scene">No one recognized in this scene</string>
 </resources>
