@@ -56,6 +56,7 @@ import com.github.damontecres.wholphin.services.RefreshRateService
 import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.UserPreferencesService
+import com.github.damontecres.wholphin.services.XRayService
 import com.github.damontecres.wholphin.ui.formatBitrate
 import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
@@ -157,6 +158,7 @@ class PlaybackViewModel
         private val imageUrlService: ImageUrlService,
         private val screensaverService: ScreensaverService,
         private val musicService: MusicService,
+        private val xrayService: XRayService,
         @Assisted private val destination: Destination,
     ) : ViewModel(),
         Player.Listener,
@@ -459,7 +461,8 @@ class PlaybackViewModel
 
                 // New item, so we can clear the media segment tracker & subtitle cues
                 resetSegmentState()
-                _state.update { it.copy(subtitleCues = emptyList()) }
+                xrayJob?.cancel()
+                _state.update { it.copy(subtitleCues = emptyList(), xray = null) }
 
                 viewModelScope.launchIO {
                     // Starting playback, so want to invalidate the last played timestamp for this item
@@ -621,6 +624,7 @@ class PlaybackViewModel
                     player.play()
                 }
                 listenForSegments(item.id)
+                if (playlistItem is PlaylistItem.Media) loadXRay(item.id, item.type, mediaSource?.id)
                 return@withContext true
             }
 
@@ -1149,6 +1153,26 @@ class PlaybackViewModel
                     }
                 }
             }
+        }
+
+        private var xrayJob: Job? = null
+
+        /**
+         * Fetch who is on screen and when, for the X-Ray server plugin's In scene row
+         */
+        private fun loadXRay(
+            itemId: UUID,
+            type: BaseItemKind,
+            mediaSourceId: String?,
+        ) {
+            if (mediaSourceId == null || (type != BaseItemKind.MOVIE && type != BaseItemKind.EPISODE)) return
+            xrayJob =
+                viewModelScope.launchIO {
+                    val timeline = xrayService.getTimeline(mediaSourceId)
+                    if (timeline != null && this@PlaybackViewModel.itemId == itemId) {
+                        _state.update { it.copy(xray = timeline) }
+                    }
+                }
         }
 
         // Variables for tracking segment state
