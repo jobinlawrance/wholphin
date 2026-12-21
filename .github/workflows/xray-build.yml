@@ -1,0 +1,68 @@
+# Test builds of the X-Ray work in this fork. Not part of the pull request.
+name: X-Ray build
+
+on:
+  push:
+    branches: [xray-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Wholphin's playback extensions (ffmpeg and AV1 decoders, libmpv) come from its GitHub package registry.
+  packages: read
+
+concurrency:
+  group: xray-build
+  cancel-in-progress: true
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.jvmargs='-Xmx12g -XX:MaxMetaspaceSize=1024m'"
+
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.14'
+      - uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
+      - name: Show what pre-commit changed
+        if: failure()
+        run: git diff
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Version tags from Wholphin (the build reads them)
+        run: git fetch -q --tags https://github.com/damontecres/Wholphin.git
+      - uses: ./.github/actions/setup
+      - name: Wholphin's playback extensions
+        # Without them the app falls back to a libmpv stub and no ffmpeg audio decoding, and many videos don't play.
+        # GitHub's package registry needs a login even for public packages: a WHOLPHIN_EXTENSIONS_TOKEN secret
+        # (classic token with read:packages) if set, else this run's own token.
+        env:
+          TOKEN: ${{ secrets.WHOLPHIN_EXTENSIONS_TOKEN || github.token }}
+        run: |
+          mkdir -p ~/.gradle
+          printf 'WholphinExtensionsUsername=%s\nWholphinExtensionsPassword=%s\n' "${{ github.actor }}" "$TOKEN" >> ~/.gradle/gradle.properties
+      - name: Build and test
+        run: |
+          ./gradlew assembleDefaultDebug testDefaultDebugUnitTest --no-daemon 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          grep -E "NOT found|Using prebuilt" build.log || true
+          exit $status
+      - name: Errors
+        if: failure()
+        run: |
+          grep -E "^e: |FAILED|error:|Could not (GET|resolve)|401|403" build.log | head -60
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wholphin-xray-debug
+          path: app/build/outputs/apk/**/*.apk
+          retention-days: 14
