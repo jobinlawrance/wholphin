@@ -5,6 +5,11 @@ on:
   push:
     branches: [xray-build]
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish the APKs as a GitHub release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -66,3 +71,33 @@ jobs:
           name: wholphin-xray-debug
           path: app/build/outputs/apk/**/*.apk
           retention-days: 14
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.release
+    needs: [pre-commit, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wholphin-xray-debug
+          path: apks
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find apks -name '*.apk' -exec mv {} . \;
+          ls -la *.apk
+          cat > notes.md <<'NOTES'
+          An unofficial build of [Wholphin](https://github.com/damontecres/Wholphin) with an **In Scene** row in the playback overlay, listing who is on screen. Not made or supported by Wholphin's developer: report problems [here](https://github.com/jobinlawrance/jellyfin-xray/issues), not to Wholphin.
+
+          **Needs** the [X-Ray plugin](https://github.com/jobinlawrance/jellyfin-xray) on your Jellyfin server, with the title analysed. Without it the app works like normal Wholphin.
+
+          **Which file:** `arm64-v8a` for most Android TVs, Google TV and phones; `armeabi-v7a` for older 32-bit devices; `x86_64` for emulators on Intel PCs; `universal` if unsure. It is a debug build with its own package name, so it installs beside the official Wholphin instead of replacing it.
+
+          Source: the [`xray`](https://github.com/jobinlawrance/wholphin/tree/xray) branch.
+          NOTES
+          tag="xray-${GITHUB_SHA::8}"
+          gh release create "$tag" *.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Wholphin with X-Ray (unofficial, ${GITHUB_SHA::8})" --notes-file notes.md --latest
